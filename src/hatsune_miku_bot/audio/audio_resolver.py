@@ -5,6 +5,7 @@ import os
 import random
 import re
 import shutil
+import subprocess
 import tempfile
 import time
 from difflib import SequenceMatcher
@@ -877,7 +878,7 @@ async def get_audio_source(query: Song) -> str | None:
 
 
 def generic_download_logic(
-    url: str, tmp_dir: str, audio_only: bool
+    url: str, tmp_dir: str, audio_only: bool, gif: bool = False
 ) -> discord.File:
     with tempfile.NamedTemporaryFile() as temp_file:
         shutil.copyfile(str(INSTAGRAM_COOKIE), temp_file.name)
@@ -915,6 +916,27 @@ def generic_download_logic(
                 filepath = Path(downloads[0]["filepath"])
                 if filepath.stat().st_size > 10 * 1024 * 1024:
                     raise ValueError
+                if gif:
+                    gif_path = filepath.with_suffix(".gif")
+
+                    subprocess.run(
+                        [
+                            "ffmpeg",
+                            "-y",
+                            "-i",
+                            str(filepath),
+                            "-vf",
+                            "fps=12,scale=480:-1:flags=lanczos,"
+                            "split[s0][s1];"
+                            "[s0]palettegen[p];"
+                            "[s1][p]paletteuse",
+                            str(gif_path),
+                        ],
+                        check=True,
+                        capture_output=True,
+                    )
+
+                    filepath = gif_path
                 buffer = BytesIO(filepath.read_bytes())
                 return discord.File(
                     buffer,
