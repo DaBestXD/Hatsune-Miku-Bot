@@ -77,6 +77,14 @@ class SongTests(unittest.TestCase):
         self.assertEqual(song.thumbnail_url, "https://image.test/large.jpg")
         self.assertEqual(song.view_count, "123")
 
+    def test_from_yt_dlp_ignores_non_list_thumbnails(self) -> None:
+        metadata = as_any(
+            {"title": "Song", "thumbnails": {"primary": {"url": "bad"}}}
+        )
+
+        self.assertIsNone(Song.from_yt_dlp(metadata).thumbnail_url)
+        self.assertIsNone(Song.from_yt_dlp_direct_link(metadata).thumbnail_url)
+
     def test_from_yt_dlp_preserves_missing_urls_as_none(self) -> None:
         song = Song.from_yt_dlp(
             as_any(
@@ -254,6 +262,7 @@ class PlaylistTests(unittest.TestCase):
                         "view_count": 1,
                     },
                     None,
+                    {},
                 ]
             ),
         )
@@ -262,6 +271,19 @@ class PlaylistTests(unittest.TestCase):
         self.assertEqual(
             playlist.playlist_thumbnail, "https://image.test/list.jpg"
         )
+
+    def test_from_yt_dlp_ignores_non_list_thumbnails(self) -> None:
+        playlist = Playlist.from_yt_dlp(
+            as_any(
+                {
+                    "title": "YouTube Mix",
+                    "thumbnails": {"primary": {"url": "bad"}},
+                }
+            ),
+            [],
+        )
+
+        self.assertIsNone(playlist.playlist_thumbnail)
 
     def test_greatest_view_count_ignores_invalid_counts(self) -> None:
         low = make_song(title="Low", views="10")

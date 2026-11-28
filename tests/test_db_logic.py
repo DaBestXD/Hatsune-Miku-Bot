@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast, override
+from typing import Any, cast, override
 from unittest.mock import AsyncMock, patch
 
 import aiosqlite
@@ -36,9 +36,12 @@ def make_interaction(
 ) -> Interaction:
     return cast(
         Interaction,
-        SimpleNamespace(
-            guild_id=guild_id,
-            user=SimpleNamespace(name=username, id=user_id),
+        cast(
+            Any,
+            SimpleNamespace(
+                guild_id=guild_id,
+                user=SimpleNamespace(name=username, id=user_id),
+            ),
         ),
     )
 

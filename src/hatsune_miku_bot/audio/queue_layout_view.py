@@ -178,7 +178,7 @@ class QueuePageRightButton(Button[QueueLayoutView]):
 
     @override
     async def callback(self, interaction: Interaction) -> None:
-        assert interaction.guild_id and self.parent
+        assert interaction.guild_id is not None and self.parent
         assert self.view
         container = cast(QueueContainer, self.parent.parent)
         cog_queue = container.music_cog.guildstate_con_dict[
@@ -196,7 +196,7 @@ class QueueShuffleButton(Button[QueueLayoutView]):
 
     @override
     async def callback(self, interaction: Interaction) -> None:
-        assert interaction.guild_id and self.parent and self.view
+        assert interaction.guild_id is not None and self.parent and self.view
         container = cast(QueueContainer, self.parent.parent)
         cog_queue = container.music_cog.guildstate_con_dict[
             interaction.guild_id
@@ -212,7 +212,7 @@ class QueueStopButton(Button[QueueLayoutView]):
 
     @override
     async def callback(self, interaction: Interaction) -> None:
-        assert interaction.guild_id and self.parent and self.view
+        assert interaction.guild_id is not None and self.parent and self.view
         container = cast(QueueContainer, self.parent.parent)
         cog_queue = container.music_cog.guildstate_con_dict[
             interaction.guild_id
@@ -231,7 +231,7 @@ class QueueNightcoreButton(Button[QueueLayoutView]):
 
     @override
     async def callback(self, interaction: Interaction) -> None:
-        assert interaction.guild_id and self.parent and self.view
+        assert interaction.guild_id is not None and self.parent and self.view
         container = cast(QueueContainer, self.parent.parent)
         cog_queue = container.music_cog.guildstate_con_dict[
             interaction.guild_id

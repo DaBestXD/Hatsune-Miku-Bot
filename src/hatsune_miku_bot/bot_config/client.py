@@ -108,7 +108,7 @@ class Bot(commands.Bot):
     @override
     async def setup_hook(self) -> None:
         if self.debugger_on:
-            if not USER_ID or not GUILD_ID:
+            if USER_ID is None or not bool(GUILD_ID):
                 logger.warning(
                     "Debug commands require USER_ID and GUILD_ID",
                     extra={"event": "debug_command_configuration_missing"},
@@ -233,7 +233,7 @@ class Bot(commands.Bot):
 def botsetup(
     db_logic: DBLogic, debugger_on: bool, monitor: Monitor
 ) -> tuple[Bot, str]:
-    if not DISCORD_TOKEN:
+    if not bool(DISCORD_TOKEN):
         raise ValueError("Discord token cannot be none")
     return (
         Bot(

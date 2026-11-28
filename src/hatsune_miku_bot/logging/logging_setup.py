@@ -66,10 +66,10 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
         }
 
-        if record.exc_info:
+        if bool(record.exc_info):
             field_values["exception"] = self.formatException(record.exc_info)
 
-        if record.stack_info:
+        if bool(record.stack_info):
             field_values["stack"] = self.formatStack(record.stack_info)
 
         output: dict[str, object] = {}

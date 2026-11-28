@@ -54,7 +54,7 @@ class Song:
         json_reponse: dict[str, Any],
         album_thumbnail: str | None,
     ) -> Self:
-        if album_thumbnail:
+        if bool(album_thumbnail):
             song_name = json_reponse["name"]
             duration = json_reponse["duration_ms"] // 1000
             artist = json_reponse["artists"][0]["name"]
@@ -84,12 +84,11 @@ class Song:
             or _info_dict.get("original_url")
             or _info_dict.get("url")
         )
-        # if not used here to exclude both empty lists and none values
-        if thumbnails and isinstance(thumbnails, list):
+        if isinstance(thumbnails, list) and thumbnails:
             thumbnail_url = thumbnails[-1]["url"]
         return cls(
             title=str(_info_dict.get("title")),
-            webpage_url=str(webpage_url) if webpage_url else None,
+            webpage_url=str(webpage_url) if bool(webpage_url) else None,
             thumbnail_url=thumbnail_url,
             duration=str(_info_dict.get("duration")),
             view_count=str(_info_dict.get("view_count")),
@@ -100,7 +99,7 @@ class Song:
         thumbnails = _info_dict.get("thumbnails")
         thumbnail_url = None
         webpage_url = _info_dict.get("original_url")
-        if thumbnails and isinstance(thumbnails, list):
+        if isinstance(thumbnails, list) and thumbnails:
             thumbnail_url = thumbnails[-1]["url"]
         return cls(
             title=str(_info_dict.get("title")),
@@ -135,7 +134,7 @@ class Song:
             color=discord.Color.blue(),
         )
         embed.set_author(name=author_title)
-        if self.thumbnail_url:
+        if bool(self.thumbnail_url):
             embed.set_thumbnail(url=self.thumbnail_url)
         if next_song:
             footer_title = next_song.title[:char_limit]
@@ -154,7 +153,7 @@ class Song:
             color=discord.Color.blue(),
         )
         embed.set_author(name="Error trying to play:")
-        if self.thumbnail_url:
+        if bool(self.thumbnail_url):
             embed.set_thumbnail(url=self.thumbnail_url)
         embed.set_footer(text="Skipping...")
         return embed
@@ -179,7 +178,7 @@ class Song:
             color=discord.Color.blue(),
         )
         embed.set_author(name="Skipping...")
-        if self.thumbnail_url:
+        if bool(self.thumbnail_url):
             embed.set_thumbnail(url=self.thumbnail_url)
         embed.set_footer(text=footer_text)
         return embed
@@ -201,7 +200,7 @@ class Song:
         else:
             author_title = f"Failed to add to custom playlist: {playlist_name}"
         embed.set_author(name=author_title)
-        if self.thumbnail_url:
+        if bool(self.thumbnail_url):
             embed.set_thumbnail(url=self.thumbnail_url)
         return embed
 
@@ -258,13 +257,14 @@ class Playlist:
 
     @classmethod
     def from_yt_dlp(
-        cls, result: _InfoDict, entries: Iterable[_InfoDict]
+        cls, result: _InfoDict, entries: Iterable[_InfoDict | None]
     ) -> Self:
-        songs = [Song.from_yt_dlp(e) for e in entries if e]
+        songs = [
+            Song.from_yt_dlp(e) for e in entries if e is not None and len(e) > 0
+        ]
         thumbnails = result.get("thumbnails")
         thumbnail_url = None
-        # if not used here to exclude both empty lists and none values
-        if thumbnails and isinstance(thumbnails, list):
+        if isinstance(thumbnails, list) and thumbnails:
             thumbnail_url = thumbnails[-1]["url"]
         original_url = result.get("original_url")
         return cls(
@@ -282,7 +282,7 @@ class Playlist:
             color=discord.Color.blue(),
         )
         embed.set_author(name=f"Added {self.length} songs to the queue")
-        if self.playlist_thumbnail:
+        if bool(self.playlist_thumbnail):
             embed.set_thumbnail(url=self.playlist_thumbnail)
         return embed
 
@@ -294,7 +294,7 @@ class Playlist:
             color=discord.Color.blue(),
         )
         embed.set_author(name="Error trying to play:")
-        if self.playlist_thumbnail:
+        if bool(self.playlist_thumbnail):
             embed.set_thumbnail(url=self.playlist_thumbnail)
         embed.set_footer(text="Skipping...")
         return embed
@@ -327,6 +327,6 @@ class Playlist:
         else:
             author_title = f"Failed to add to custom playlist: {playlist_name}"
         embed.set_author(name=author_title)
-        if self.playlist_thumbnail:
+        if bool(self.playlist_thumbnail):
             embed.set_thumbnail(url=self.playlist_thumbnail)
         return embed

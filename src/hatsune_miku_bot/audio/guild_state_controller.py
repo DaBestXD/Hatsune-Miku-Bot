@@ -153,7 +153,7 @@ class GuildStateController:
 
     async def cache_song(self, song: Song) -> None:
         source = await get_audio_source(song)
-        if not source:
+        if not bool(source):
             logger.warning(
                 "Failed to cache audio for %s[%s]",
                 song.title,
@@ -181,7 +181,7 @@ class GuildStateController:
         """
         for s in self.state.songs[:3]:
             song = await self.song_cache.get(s.webpage_url)
-            if song:
+            if bool(song):
                 continue
             await self.add_event(self.cache_song, s)
 
@@ -300,7 +300,7 @@ class GuildStateController:
             return None
         await self.song_cache.clear_expired_songs()
         source = await self.song_cache.get(self.state.active_song.webpage_url)
-        if not source:
+        if not bool(source):
             # Cache check branch
             logger.debug(
                 "Audio cache miss; resolving source",
@@ -311,11 +311,11 @@ class GuildStateController:
                 },
             )
             source = await get_audio_source(self.state.active_song)
-            if source:
+            if bool(source):
                 await self.song_cache.add_key(
                     self.state.active_song.webpage_url, CachedSong(source)
                 )
-        if not source:
+        if not bool(source):
             self.monitor.observe_playback(
                 playback_type,
                 _PlaybackResult.SOURCE_MISSING,
@@ -889,9 +889,9 @@ class SongMods:
     @property
     def effective_playback_rate(self) -> float:
         rate: float = 1.0
-        if self.song_speed:
+        if self.song_speed is not None:
             rate *= self.song_speed
-        if self.song_pitch:
+        if self.song_pitch is not None:
             rate *= self.song_pitch
         return rate
 
@@ -918,9 +918,9 @@ class SongMods:
         Currently not used but will probably used later,
         for song embed information
         """
-        if self.song_bass:
+        if self.song_bass is not None:
             return True
-        if self.song_speed:
+        if self.song_speed is not None:
             return True
         return bool(self.song_pitch)
 
@@ -930,11 +930,11 @@ class SongMods:
         Return a string ready for ffmpeg of all the current song mods
         """
         combined_str = ""
-        if self.song_bass:
+        if bool(self.song_bass):
             combined_str += _song_mod_to_ffmpeg_str("bass", self.song_bass)
-        if self.song_speed:
+        if bool(self.song_speed):
             combined_str += _song_mod_to_ffmpeg_str("speed", self.song_speed)
-        if self.song_pitch:
+        if bool(self.song_pitch):
             combined_str += _song_mod_to_ffmpeg_str("pitch", self.song_pitch)
         return combined_str
 
@@ -980,5 +980,4 @@ def _song_mod_to_ffmpeg_str(
         )
     if mod_type == "speed":
         return f",atempo={effect_strength}"
-    if mod_type == "bass":
-        return f",bass=g={effect_strength}"
+    return f",bass=g={effect_strength}"
