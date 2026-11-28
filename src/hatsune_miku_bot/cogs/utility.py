@@ -56,9 +56,14 @@ class UtilityCommands(commands.Cog):
         name="download-any", description="easy to use yt_dlp downloader"
     )
     @app_commands.describe(audio_only="Use for an audio only download")
+    @app_commands.describe(gif="Convert the video into a GIF")
     @app_commands.guild_only()
     async def download_any(
-        self, interaction: Interaction, url: str, audio_only: bool = False
+        self,
+        interaction: Interaction,
+        url: str,
+        audio_only: bool = False,
+        gif: bool = False,
     ) -> None:
         # WARNING: DANGEROUS COMMAND MAYBE ADD ROLE RESTRICTION LATER
         if self.download_lock.locked():
@@ -76,7 +81,7 @@ class UtilityCommands(commands.Cog):
                     ignore_cleanup_errors=True
                 ) as tmp_dir:
                     file = await asyncio.to_thread(
-                        generic_download_logic, url, tmp_dir, audio_only
+                        generic_download_logic, url, tmp_dir, audio_only, gif
                     )
                     await reply(interaction, file=file)
         except ValueError:
