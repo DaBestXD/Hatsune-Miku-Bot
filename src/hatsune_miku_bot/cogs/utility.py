@@ -9,6 +9,7 @@ from yt_dlp.utils import DownloadError
 from hatsune_miku_bot.audio.audio_resolver import generic_download_logic
 from hatsune_miku_bot.bot_config.constants import (
     DIS_BOT_THUMBNAIL,
+    DISCORD_MAX_FILE_SIZE,
     GUILD_OBJECT,
 )
 from hatsune_miku_bot.utils.discord_helpers import (
@@ -87,7 +88,60 @@ class UtilityCommands(commands.Cog):
         except ValueError:
             await reply(
                 interaction,
-                embed=text_only_embed("File size was over 10mb file limit"),
+                embed=text_only_embed(
+                    f"File size was over {DISCORD_MAX_FILE_SIZE} file limit"
+                ),
+            )
+            return None
+        except DownloadError:
+            await reply(
+                interaction,
+                embed=text_only_embed(
+                    "Something went wrong try a different link!"
+                ),
+            )
+            return None
+
+    @app_commands.command(
+        name="download-gif",
+        description="**EXPERIMENTAL**: download GIFs from a URL",
+    )
+    @app_commands.guild_only()
+    async def download_gif(
+        self,
+        interaction: Interaction,
+        url: str,
+    ) -> None:
+        ## TODO: this is hella repeated code we need to cleanup later
+        # WARNING: DANGEROUS COMMAND MAYBE ADD ROLE RESTRICTION LATER
+        if self.download_lock.locked():
+            await reply(
+                interaction,
+                embed=text_only_embed(
+                    "Download already in progress please wait"
+                ),
+            )
+            return None
+        await interaction.response.defer()
+        try:
+            async with self.download_lock:
+                with tempfile.TemporaryDirectory(
+                    ignore_cleanup_errors=True
+                ) as tmp_dir:
+                    file = await asyncio.to_thread(
+                        generic_download_logic,
+                        url,
+                        tmp_dir,
+                        audio_only=False,
+                        gif=True,
+                    )
+                    await reply(interaction, file=file)
+        except ValueError:
+            await reply(
+                interaction,
+                embed=text_only_embed(
+                    f"File size was over {DISCORD_MAX_FILE_SIZE} file limit"
+                ),
             )
             return None
         except DownloadError:
