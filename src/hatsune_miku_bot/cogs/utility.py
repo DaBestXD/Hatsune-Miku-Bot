@@ -1,14 +1,15 @@
 import asyncio
 import tempfile
+
 import discord
 from discord import Interaction, app_commands
 from discord.ext import commands
 from yt_dlp.utils import DownloadError
-from hatsune_miku_bot.bot_config.constants import DISCORD_MAX_FILE_SIZE
 
 from hatsune_miku_bot.audio.audio_resolver import generic_download_logic
 from hatsune_miku_bot.bot_config.constants import (
     DIS_BOT_THUMBNAIL,
+    DISCORD_MAX_FILE_SIZE,
     GUILD_OBJECT,
 )
 from hatsune_miku_bot.utils.discord_helpers import (
