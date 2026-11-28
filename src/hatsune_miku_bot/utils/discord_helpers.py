@@ -85,7 +85,7 @@ def code_block_embed(txt: list[str], title: str) -> Embed:
 
 
 def _is_http_url(value: str | None) -> bool:
-    if not value:
+    if not bool(value):
         return False
     try:
         parsed_url = urlparse(value)

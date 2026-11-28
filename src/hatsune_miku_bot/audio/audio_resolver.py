@@ -129,7 +129,7 @@ class AudioInfoResolver:
         # no get used/or typing checks, fail fast to alert for json changes
         while next_link:
             page = await self.spotify_get_request(next_link, next_params)
-            if not page:
+            if page is None:
                 return None
             page_items = page["items"]
             items.extend(item for item in page_items if isinstance(item, dict))
@@ -141,7 +141,7 @@ class AudioInfoResolver:
         return {"items": items}
 
     async def get_token(self, max_attempts: int = 3) -> None:
-        if not self.client_id or not self.client_secret:
+        if not bool(self.client_id) or not bool(self.client_secret):
             logger.warning(
                 "Spotify credentials were unavailable",
                 extra={
@@ -150,7 +150,7 @@ class AudioInfoResolver:
                 },
             )
             return None
-        if self.token and time.time() < self.token_expiry:
+        if self.token is not None and time.time() < self.token_expiry:
             logger.debug(
                 "Token already cached, token expiry at %d",
                 int(self.token_expiry),
@@ -264,9 +264,9 @@ class AudioInfoResolver:
     async def spotify_get_request(
         self, link: str, params: dict[str, str], max_attempts: int = 3
     ) -> dict[str, Any] | None:
-        if not self.token or self.token_expiry <= time.time():
+        if not bool(self.token) or self.token_expiry <= time.time():
             await self.get_token()
-        if not self.token:
+        if not bool(self.token):
             return None
         if max_attempts <= 0:
             logger.warning(
@@ -342,7 +342,9 @@ class AudioInfoResolver:
                 self.token_expiry = -1
                 await self.get_token()
             if e.status == 429:
-                if e.headers and (delay := e.headers.get("Retry-After")):
+                if bool(e.headers) and bool(
+                    delay := e.headers.get("Retry-After")
+                ):
                     delay = float(delay) + random.randint(5, 10)
                     logger.debug(
                         "Spotify rate limit supplied a %.2f second retry delay",
@@ -421,7 +423,7 @@ class AudioInfoResolver:
                 SP_ALBUM_LINK + id,
                 params=SP_ALBUM_METADATA,
             )
-            if not container_metadata:
+            if not bool(container_metadata):
                 logger.warning(
                     "Spotify album metadata was unavailable for %s",
                     id,
@@ -437,7 +439,7 @@ class AudioInfoResolver:
                 SP_ALBUM_LINK + id + "/tracks",
                 params=SP_ALBUM_SONG_METADATA,
             )
-            if not song_information:
+            if not bool(song_information):
                 logger.warning(
                     "Spotify album tracks were unavailable for %s",
                     id,
@@ -464,7 +466,7 @@ class AudioInfoResolver:
                 SP_PLAYLIST_LINK + id,
                 params=SP_PLAYLIST_METADATA,
             )
-            if not container_metadata:
+            if not bool(container_metadata):
                 logger.warning(
                     "Spotify playlist metadata was unavailable for %s",
                     id,
@@ -480,7 +482,7 @@ class AudioInfoResolver:
                 SP_PLAYLIST_LINK + id + "/tracks",
                 params=SP_PLAYLIST_SONG_METADATA,
             )
-            if not song_information:
+            if not bool(song_information):
                 logger.warning(
                     "Spotify playlist tracks were unavailable for %s",
                     id,
@@ -507,7 +509,7 @@ class AudioInfoResolver:
                 SP_TRACK_LINK + id,
                 params={"market": "US"},
             )
-            if not song:
+            if not bool(song):
                 logger.warning(
                     "Spotify track metadata was unavailable for %s",
                     id,
@@ -547,7 +549,7 @@ class AudioInfoResolver:
                 result = ydl.extract_info(url, download=False)
                 restricted = True
                 formats = result.get("formats")
-                if formats:
+                if bool(formats):
                     for key in formats:
                         if "http_mp3" in key["format_id"]:
                             restricted = False
@@ -596,7 +598,7 @@ class AudioInfoResolver:
                     f"ytsearch3:{query}", download=False, process=False
                 )
                 entries = result.get("entries")
-                if not entries:
+                if not bool(entries):
                     # This differs from get_youtube_info as this function
                     # only handles search queries and not direct links
                     logger.warning(
@@ -640,7 +642,10 @@ class AudioInfoResolver:
         try:
             parsed_url = urlparse(url)
             playlist_ids = parse_qs(parsed_url.query).get("list")
-            if playlist_ids and parsed_url.path.rstrip("/") != "/playlist":
+            if (
+                bool(playlist_ids)
+                and parsed_url.path.rstrip("/") != "/playlist"
+            ):
                 url = (
                     "https://www.youtube.com/playlist?list="
                     f"{quote_plus(playlist_ids[0])}"
@@ -746,7 +751,7 @@ def _get_spotify_source_impl(query: Song) -> str | None:
             process=False,
         )
         entries = result.get("entries")
-        if not entries or isinstance(entries, PagedList):
+        if not bool(entries) or isinstance(entries, PagedList):
             logger.debug(
                 "YouTube Music search returned no usable entries",
                 extra={
@@ -776,7 +781,7 @@ def _get_spotify_source_impl(query: Song) -> str | None:
             )
             return None
         end_song = rank_spotify_search_results(songs, query)
-        if not end_song.webpage_url:
+        if not bool(end_song.webpage_url):
             logger.info(
                 "Unable to find valid URL for %s, link: %s",
                 query.title,
@@ -813,12 +818,12 @@ def _get_spotify_source_impl(query: Song) -> str | None:
 def _get_audio_source_impl(query: Song) -> str | None:
     try:
         webpage_url = query.webpage_url
-        if not webpage_url:
+        if not bool(webpage_url):
             return None
         if "spotify" in webpage_url:
             return _get_spotify_source_impl(query)
         hostname = urlparse(webpage_url).hostname
-        if not hostname:
+        if not bool(hostname):
             logger.debug(
                 "Audio source URL did not contain a hostname for %s",
                 query,

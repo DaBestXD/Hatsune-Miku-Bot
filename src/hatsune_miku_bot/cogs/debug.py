@@ -3,7 +3,6 @@ from discord import Interaction, app_commands
 from discord.ext import commands
 
 from hatsune_miku_bot.audio.guild_state_controller import GuildStateController
-from hatsune_miku_bot.audio.song_playlist_classes import Song
 from hatsune_miku_bot.bot_config.constants import GUILD_OBJECT
 from hatsune_miku_bot.cogs.music import MikuMusicCommands
 from hatsune_miku_bot.utils.discord_helpers import (
@@ -106,11 +105,7 @@ class BotDebugger(commands.Cog):
             value=f"`{gp_con.state.song_mods.song_pitch, gp_con.state.song_mods.song_speed, gp_con.state.song_mods.song_bass}`",  # noqa: E501
             inline=False,
         )
-        preview_songs = [
-            song.title
-            for song in gp_con.state.songs[:5]
-            if isinstance(song, Song)
-        ]
+        preview_songs = [song.title for song in gp_con.state.songs[:5]]
         queue_preview = (
             "\n".join(
                 f"{idx}. {title}" for idx, title in enumerate(preview_songs)
@@ -130,7 +125,7 @@ class BotDebugger(commands.Cog):
         if not (ext_cog := self.bot.get_cog(cog_class_name)):
             await reply(interaction, embed=text_only_embed("🙀"))
             return None
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         list_embeds: list[discord.Embed] = []
         list_embeds.append(self.return_commands_embed(ext_cog))

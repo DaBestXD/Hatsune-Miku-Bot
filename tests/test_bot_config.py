@@ -53,6 +53,21 @@ class ConstantsAndPathsTests(unittest.TestCase):
         self.assertEqual(loaded["USER_ID"], 456)
         self.assertEqual(loaded["GUILD_OBJECT"].id, 123)
 
+    def test_constants_treat_empty_ids_as_unset(self) -> None:
+        constants_path = paths.PACKAGE_ROOT / "bot_config" / "constants.py"
+        with (
+            patch.dict(
+                os.environ,
+                {"GUILD_ID": "", "USER_ID": ""},
+                clear=True,
+            ),
+            patch("dotenv.load_dotenv", autospec=True, return_value=False),
+        ):
+            loaded = runpy.run_path(str(constants_path))
+
+        self.assertIsNone(loaded["USER_ID"])
+        self.assertIsNone(loaded["GUILD_OBJECT"])
+
 
 class LoggingConfigTests(unittest.TestCase):
     @override
@@ -194,6 +209,29 @@ class BotClientTests(unittest.IsolatedAsyncioTestCase):
         music_cog_class.assert_called_once_with(bot, db_logic, bot.monitor)
         add_cog.assert_awaited_once_with(music_cog)
         sync.assert_awaited_once_with()
+        await bot.close()
+
+    async def test_setup_hook_skips_debug_with_empty_guild_id(self) -> None:
+        bot = client_module.Bot(
+            owner_id=39,
+            db_logic=as_any(AsyncMock()),
+            debugger_on=True,
+            monitor=as_any(Mock()),
+        )
+
+        with (
+            patch.object(client_module, "USER_ID", 39),
+            patch.object(client_module, "GUILD_ID", ""),
+            patch.object(
+                bot, "load_extension", new=AsyncMock()
+            ) as load_extension,
+            patch.object(bot, "add_cog", new=AsyncMock()),
+            patch.object(client_module, "MikuMusicCommands"),
+            patch.object(bot.tree, "sync", new=AsyncMock()),
+        ):
+            await bot.setup_hook()
+
+        load_extension.assert_awaited_once_with("hatsune_miku_bot.cogs.utility")
         await bot.close()
 
     async def test_app_command_errors_reply_and_record_unexpected_errors(

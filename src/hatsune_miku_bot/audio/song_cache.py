@@ -102,7 +102,7 @@ class CachedSong:
         _CACHE_BUFFER = 300
         query = parse_qs(urlsplit(self.source).query)
         expiry_values = query.get("expire") or query.get("expires")
-        if not expiry_values:
+        if not bool(expiry_values):
             return _DEFAULT_CACHE_LIFETIME_SECONDS
         try:
             expiry = int(expiry_values[0])

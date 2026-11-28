@@ -68,7 +68,7 @@ class QueueEmbedTests(unittest.IsolatedAsyncioTestCase):
         miku = SimpleNamespace(guildstate_con_dict={42: controller})
         view = QueueView(QueueEmbed(controller), as_any(miku), timeout=None)
         message = SimpleNamespace(edit=AsyncMock())
-        view.message = message
+        view.message = as_any(message)
 
         self.assertFalse(view.page_right.disabled)
         self.assertFalse(view.button_shuffle.disabled)

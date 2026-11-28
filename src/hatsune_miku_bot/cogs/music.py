@@ -280,7 +280,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         play_next: bool = False,
     ) -> None:
         await interaction.response.defer()
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         if not isinstance(vc := await join_vc(interaction), VoiceClient):
             return None
@@ -328,14 +328,14 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /queue Displays current music queue
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         gp_con = self.guildstate_con_dict[guild_id]
         if not gp_con.state.songs:
             await reply(interaction, embed=text_only_embed("Queue empty!"))
             return None
         view = QueueView(QueueEmbed(gp_con), self)
-        if view.queueEmbed.embed:
+        if view.queueEmbed.embed is not None:
             await interaction.response.send_message(
                 embed=view.queueEmbed.embed, view=view, file=gen_bot_thumbnail()
             )
@@ -349,7 +349,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         Usage /skip Skips current song
         """
         await interaction.response.defer()
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         vc = await join_vc(interaction, join=False)
         if not vc:
@@ -367,7 +367,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /shuffle Shuffles music queue
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -380,7 +380,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /loop Loops current song
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -392,7 +392,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /loop Loops current queue
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -407,7 +407,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /remove [index] Removes song at index from queue
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -422,7 +422,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /stop Clears the music queue and disconnects bot from call
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -435,7 +435,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /clear Clears the current music queue
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -455,7 +455,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /set_volume [0.0-2.0] Set volume between 0-2
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -471,7 +471,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /night_core Toggles nightcore on
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -496,7 +496,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /bass-boost [float]
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -523,7 +523,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
         """
         Usage /speed [0.5, 2.0]
         """
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -541,7 +541,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
     )
     @app_commands.guild_only()
     async def song_tracker(self, interaction: Interaction):
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.guildstate_con_dict[guild_id]
@@ -568,7 +568,7 @@ class MikuMusicCommands(CustomPlaylistCommands, commands.Cog):
     @app_commands.command(name="new_layout")
     @app_commands.guilds(GUILD_OBJECT)
     async def test_queue_view(self, interaction: Interaction):
-        assert interaction.guild_id
+        assert interaction.guild_id is not None
         queue_view = QueueLayoutView(self, interaction.guild_id)
         await interaction.response.send_message(
             view=queue_view, file=gen_bot_thumbnail()

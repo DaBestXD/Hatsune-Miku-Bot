@@ -22,9 +22,9 @@ prometheus = ["prometheus-client>=0.25.0"]
 dev = [
     "pyright>=1.1.411",
     "pytest",
-    "ruff>=0.15.22",
+    "ruff>=0.17.6",
     "tool>=0.8.0",
-    "ty>=0.0.75",
+    "ty>=0.0.112",
     "types-yt-dlp>=2026.3.17.20260605",
 ]
 

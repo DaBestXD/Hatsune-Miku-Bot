@@ -42,7 +42,7 @@ class QueueEmbed:
             truncated_title += (
                 f" ({gp_con.state.active_song.formatted_duration})"
             )
-            if not self.embed:
+            if self.embed is None:
                 self.embed = discord.Embed(
                     title=truncated_title,
                     url=active_song.webpage_url,
@@ -125,7 +125,7 @@ class QueueView(ui.View):
     async def page_back(
         self, interaction: Interaction, button: ui.Button[QueueView]
     ):
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         gp_con = self.miku.guildstate_con_dict[guild_id]
         self.queueEmbed.page_left(gp_con)
@@ -142,7 +142,7 @@ class QueueView(ui.View):
     async def page_right(
         self, interaction: Interaction, button: ui.Button[QueueView]
     ):
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         gp_con = self.miku.guildstate_con_dict[guild_id]
         self.queueEmbed.page_right(gp_con)
@@ -157,9 +157,9 @@ class QueueView(ui.View):
         emoji="🔀", style=discord.ButtonStyle.secondary, disabled=False
     )
     async def button_shuffle(
-        self, interaction: Interaction, button: ui.Button[QueueView]
+        self, interaction: Interaction, _button: ui.Button[QueueView]
     ):
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.miku.guildstate_con_dict[guild_id]
@@ -175,9 +175,9 @@ class QueueView(ui.View):
         disabled=False,
     )
     async def button_night_core(
-        self, interaction: Interaction, button: ui.Button[QueueView]
+        self, interaction: Interaction, _button: ui.Button[QueueView]
     ):
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         if (vc := await join_vc(interaction, join=False)) and isinstance(
@@ -194,9 +194,9 @@ class QueueView(ui.View):
         label="STOP", style=discord.ButtonStyle.success, disabled=False
     )
     async def button_stop(
-        self, interaction: Interaction, button: ui.Button[QueueView]
+        self, interaction: Interaction, _button: ui.Button[QueueView]
     ):
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         await interaction.response.defer()
         gp_con = self.miku.guildstate_con_dict[guild_id]

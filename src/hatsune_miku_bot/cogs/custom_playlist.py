@@ -31,7 +31,7 @@ class CustomPlaylistCommands:
         self, interaction: Interaction, playlist_name: str, source: str
     ) -> None:
         await interaction.response.defer()
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         audio_resolver = self.audio_info_resolver
         if not audio_resolver:
@@ -70,7 +70,7 @@ class CustomPlaylistCommands:
         song_name: str,
     ) -> None:
         await interaction.response.defer()
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         gp_con = self.guildstate_con_dict[guild_id]
         await gp_con.add_event(
@@ -100,7 +100,7 @@ class CustomPlaylistCommands:
         normalized_current = current.casefold()
         choices: list[app_commands.Choice[str]] = []
         for song in songs:
-            if not song.webpage_url:
+            if not bool(song.webpage_url):
                 continue
             if song.webpage_url == current:
                 return [
@@ -129,7 +129,7 @@ class CustomPlaylistCommands:
         playlist_name: str,
     ) -> None:
         await interaction.response.defer()
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         if not isinstance(vc := await join_vc(interaction), VoiceClient):
             return None
@@ -158,7 +158,7 @@ class CustomPlaylistCommands:
         playlist_name: str,
     ) -> None:
         await interaction.response.defer()
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         gp_con = self.guildstate_con_dict[guild_id]
         await gp_con.add_event(
@@ -202,7 +202,7 @@ class CustomPlaylistCommands:
         playlist_name: str,
     ) -> None:
         await interaction.response.defer()
-        if not (guild_id := interaction.guild_id):
+        if not bool(guild_id := interaction.guild_id):
             return None
         gp_con = self.guildstate_con_dict[guild_id]
         await gp_con.add_event(

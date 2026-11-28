@@ -1,5 +1,5 @@
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from enum import StrEnum
 from pathlib import Path
@@ -140,7 +140,7 @@ class DBLogic:
     @asynccontextmanager
     async def _write_transaction(
         self,
-    ) -> AsyncIterator[aiosqlite.Connection]:
+    ) -> AsyncGenerator[aiosqlite.Connection]:
         async with aiosqlite.connect(self.db_path) as con:
             con.row_factory = Row
             await con.execute("PRAGMA foreign_keys = ON")
@@ -199,7 +199,7 @@ class DBLogic:
         added_at = time.time_ns()
         args: list[PlaylistSongInsertDict] = []
         for s in result:
-            if not s.webpage_url:
+            if not bool(s.webpage_url):
                 continue
             args.append(
                 {
@@ -233,7 +233,7 @@ class DBLogic:
         playlist_name: str,
         song_identifier: str | None,
     ) -> PlaylistSongRemovalResult:
-        if not song_identifier:
+        if not bool(song_identifier):
             return PlaylistSongRemovalResult(
                 PlaylistSongRemovalStatus.NOT_FOUND
             )
