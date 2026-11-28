@@ -104,7 +104,7 @@ class UtilityCommands(commands.Cog):
         description="**EXPERIMENTAL**: download GIFs from a URL",
     )
     @app_commands.guild_only()
-    async def download_any(
+    async def download_gif(
         self,
         interaction: Interaction,
         url: str,
