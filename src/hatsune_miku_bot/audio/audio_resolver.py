@@ -914,8 +914,6 @@ def generic_download_logic(
                     raise DownloadError
                 cast(downloads, list[dict[str, str]])
                 filepath = Path(downloads[0]["filepath"])
-                if filepath.stat().st_size > 10 * 1024 * 1024:
-                    raise ValueError
                 if gif:
                     gif_path = filepath.with_suffix(".gif")
 
@@ -937,6 +935,10 @@ def generic_download_logic(
                     )
 
                     filepath = gif_path
+
+                if filepath.stat().st_size > 20 * 1024 * 1024:
+                    raise ValueError
+
                 buffer = BytesIO(filepath.read_bytes())
                 return discord.File(
                     buffer,
