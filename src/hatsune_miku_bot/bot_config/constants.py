@@ -16,3 +16,4 @@ GUILD_OBJECT = discord.Object(id=int(GUILD_ID)) if GUILD_ID else None
 DB_PATH = PROJECT_ROOT / "data" / "status.db"
 INVIS_CHAR = "\u200b"
 DIS_BOT_THUMBNAIL = "attachment://hatsuneplush.jpg"
+DISCORD_MAX_FILE_SIZE = "20mb"

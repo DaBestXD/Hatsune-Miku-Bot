@@ -1,10 +1,10 @@
 import asyncio
 import tempfile
-
 import discord
 from discord import Interaction, app_commands
 from discord.ext import commands
 from yt_dlp.utils import DownloadError
+from hatsune_miku_bot.bot_config.constants import DISCORD_MAX_FILE_SIZE
 
 from hatsune_miku_bot.audio.audio_resolver import generic_download_logic
 from hatsune_miku_bot.bot_config.constants import (
@@ -87,7 +87,9 @@ class UtilityCommands(commands.Cog):
         except ValueError:
             await reply(
                 interaction,
-                embed=text_only_embed("File size was over 10mb file limit"),
+                embed=text_only_embed(
+                    f"File size was over {DISCORD_MAX_FILE_SIZE} file limit"
+                ),
             )
             return None
         except DownloadError:
@@ -136,7 +138,9 @@ class UtilityCommands(commands.Cog):
         except ValueError:
             await reply(
                 interaction,
-                embed=text_only_embed("File size was over 10mb file limit"),
+                embed=text_only_embed(
+                    f"File size was over {DISCORD_MAX_FILE_SIZE} file limit"
+                ),
             )
             return None
         except DownloadError:
