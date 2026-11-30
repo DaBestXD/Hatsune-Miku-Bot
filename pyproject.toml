@@ -10,6 +10,7 @@ dependencies = [
     "python-dotenv",
     "yt-dlp[curl-cffi,default]",
     "yt-dlp-ejs",
+    "yt-dlp-twitter-modded>=0.1.0",
 ]
 
 [project.scripts]
