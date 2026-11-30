@@ -12,6 +12,7 @@ from hatsune_miku_bot.bot_config.constants import (
     DISCORD_MAX_FILE_SIZE,
     GUILD_OBJECT,
 )
+from hatsune_miku_bot.ffmpreg.twitter_downloader import twitter_download
 from hatsune_miku_bot.utils.discord_helpers import (
     gen_bot_thumbnail,
     owner_command,
@@ -103,17 +104,20 @@ class UtilityCommands(commands.Cog):
             return None
 
     @app_commands.command(
-        name="download-gif",
+        name="download-twitter-gif",
         description="**EXPERIMENTAL**: download GIFs from a URL",
+    )
+    @app_commands.describe(url="Must be twitter link!")
+    @app_commands.describe(
+        convert_to_gif="Convert downloaded pictures and videos to GIF"
     )
     @app_commands.guild_only()
     async def download_gif(
         self,
         interaction: Interaction,
         url: str,
+        convert_to_gif: bool = True,
     ) -> None:
-        ## TODO: this is hella repeated code we need to cleanup later
-        # WARNING: DANGEROUS COMMAND MAYBE ADD ROLE RESTRICTION LATER
         if self.download_lock.locked():
             await reply(
                 interaction,
@@ -123,19 +127,33 @@ class UtilityCommands(commands.Cog):
             )
             return None
         await interaction.response.defer()
+        # TODO: add proper skipping message blah blah
+        # currently just breaks on multi file uploads
         try:
             async with self.download_lock:
                 with tempfile.TemporaryDirectory(
                     ignore_cleanup_errors=True
                 ) as tmp_dir:
-                    file = await asyncio.to_thread(
-                        generic_download_logic,
-                        url,
-                        tmp_dir,
-                        audio_only=False,
-                        gif=True,
+                    files = await twitter_download(
+                        url, tmp_dir, convert_to_gif=convert_to_gif
                     )
-                    await reply(interaction, file=file)
+                    if len(files) > 1:
+                        await reply(
+                            interaction,
+                            embed=text_only_embed(
+                                f"Downloaded {len(files)} files!"
+                            ),
+                        )
+                    for i, f in enumerate(files):
+                        await reply(interaction, file=f)
+                        if len(files) > 1:
+                            await reply(
+                                interaction,
+                                embed=text_only_embed(
+                                    f"File {i + 1} of {len(files)}"
+                                ),
+                            )
+                        await asyncio.sleep(2)
         except ValueError:
             await reply(
                 interaction,

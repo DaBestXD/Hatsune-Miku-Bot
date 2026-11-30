@@ -189,11 +189,11 @@ wheels = [
 
 [[package]]
 name = "certifi"
-version = "2026.7.22"
+version = "2026.11.20"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a3/c2/24167ea9858356b47a87a50d39908bfdb72ceeefe0041586e704e5376b3a/certifi-2026.7.22.tar.gz", hash = "sha256:741e2c3b351ddf169a738da9f2c048608ff7f2c5cc02f1ebc6b118bb090d5d55", size = 138112, upload-time = "2026-07-22T03:35:12.644Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz", hash = "sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e", size = 128901, upload-time = "2026-11-20T23:37:49.522Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl", hash = "sha256:62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775", size = 136983, upload-time = "2026-07-22T03:35:11.276Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl", hash = "sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f", size = 127913, upload-time = "2026-11-20T23:37:48.117Z" },
 ]
 
 [[package]]
@@ -434,6 +434,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "yt-dlp", extra = ["curl-cffi", "default"] },
     { name = "yt-dlp-ejs" },
+    { name = "yt-dlp-twitter-modded" },
 ]
 
 [package.optional-dependencies]
@@ -459,6 +460,7 @@ requires-dist = [
     { name = "python-dotenv" },
     { name = "yt-dlp", extras = ["curl-cffi", "default"] },
     { name = "yt-dlp-ejs" },
+    { name = "yt-dlp-twitter-modded", specifier = ">=0.1.0" },
 ]
 provides-extras = ["prometheus"]
 
@@ -989,11 +991,11 @@ wheels = [
 
 [[package]]
 name = "yt-dlp"
-version = "2026.8.18.122307.dev0"
+version = "2026.11.23"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/63/b4/174e7d838db1c584f9332e1fe9a5f61a2ffda8a349fa27db85f7620d6da9/yt_dlp-2026.8.18.122307.dev0.tar.gz", hash = "sha256:463ce6b4bd05ab8c4eb24753f4144e73efbba4d5abe5ef256a9827e778b26b90", size = 3052223, upload-time = "2026-08-18T12:27:02.69Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c4/5a/1b6b13c8bf553841e7deaf204105dc63d4765aca9143def73a130da228c1/yt_dlp-2026.11.23.tar.gz", hash = "sha256:1db83772a8de7855a2dab551a94d7f617c88629dfdf506531c06b369b47f88a4", size = 3051332, upload-time = "2026-11-23T23:50:02.694Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/d4/3f4573723f4705a4c11843fb5c351369136abc30f1d2f2f48a67b75a0642/yt_dlp-2026.8.18.122307.dev0-py3-none-any.whl", hash = "sha256:4cd97a5adaa4aaec38a370aea644b7e96002c530b581eb470a1ea81d6eb9e22b", size = 3185937, upload-time = "2026-08-18T12:27:00.244Z" },
+    { url = "https://files.pythonhosted.org/packages/30/1e/f4bf64ca733135e609696c6df77a6c22c6d4909b6e293e4563ae51ea335c/yt_dlp-2026.11.23-py3-none-any.whl", hash = "sha256:e9188e0c559905f7ee05acc1ba0b6fb3f310e7565bf6dea5f62b5300e0775e35", size = 3186416, upload-time = "2026-11-23T23:50:00.052Z" },
 ]
 
 [package.optional-dependencies]
@@ -1019,4 +1021,16 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d3/e6/cceb9530e8f4e5940f6f7822d90e9d94f1b85343329a16baaf47bbbb3de1/yt_dlp_ejs-0.8.0.tar.gz", hash = "sha256:d5fa1639f63b5c4af8d932495f60689d5370f1a095782c944f7f62a303eb104e", size = 96571, upload-time = "2026-03-17T22:49:19.299Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e3/bd/520769863744b669440a924271a6159ddd82ad5ae26b4ac4d4b69e9f8d44/yt_dlp_ejs-0.8.0-py3-none-any.whl", hash = "sha256:79300e5fca7f937a1eeede11f0456862c1b41107ce1d726871e0207424f4bdb4", size = 53443, upload-time = "2026-03-17T22:49:17.736Z" },
+]
+
+[[package]]
+name = "yt-dlp-twitter-modded"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "yt-dlp" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c9/18/345959683a0b4f6cd5e8d3e091c81be96114408bb2f7433b80717ddcc574/yt_dlp_twitter_modded-0.1.0.tar.gz", hash = "sha256:101024facd877c76f4d582603dffe004ed2ad4cd5720b661c34f07ef676ee502", size = 4095, upload-time = "2026-11-30T10:10:18.694Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3b/12/043b93e861230dc55a1b433980b6a56e261e0a05b97a6bc31513007cec80/yt_dlp_twitter_modded-0.1.0-py3-none-any.whl", hash = "sha256:d017a69af8480746d1f826184de73d542ddee1b7430d9db21630821015407b34", size = 6239, upload-time = "2026-11-30T10:10:17.804Z" },
 ]
