@@ -20,7 +20,7 @@ from discord.ext import commands
 
 from hatsune_miku_bot.audio.audio_resolver import get_audio_source
 from hatsune_miku_bot.audio.playback_helpers import build_audio
-from hatsune_miku_bot.audio.song_cache import CachedSong, SongCache
+from hatsune_miku_bot.audio.song_cache import SongCache, SourceState
 from hatsune_miku_bot.audio.song_playlist_classes import Playlist, Song
 from hatsune_miku_bot.db_logging.db_main import (
     DBLogic,
@@ -30,6 +30,7 @@ from hatsune_miku_bot.monitoring.factory import DisabledMonitor, Monitor
 from hatsune_miku_bot.utils.discord_helpers import reply, text_only_embed
 
 logger = logging.getLogger(__name__)
+MAX_STALE_SOURCE_RETRIES = 5
 
 
 class _PlaybackType(StrEnum):
@@ -44,6 +45,8 @@ class _PlaybackResult(StrEnum):
     ENDED = "ended"
     MODIFIER_RESTART_REQUESTED = "modifier_restart_requested"
     SOURCE_MISSING = "source_missing"
+    SOURCE_WAITING = "source_waiting"
+    STALE_RETRY_EXHAUSTED = "stale_retry_exhausted"
     STALE_SOURCE_DETECTED = "stale_source_detected"
     START_ERROR = "start_error"
     STARTED = "started"
@@ -68,6 +71,10 @@ class GuildStateController:
         self.queue: asyncio.Queue[Event | StopEvent] = asyncio.Queue()
         self.state = GuildPlaybackState()
         self.song_cache = SongCache()
+        self._stale_retries = 0
+        self._generation = 0
+        self._start_pending = False
+        self._wait_timer: asyncio.TimerHandle | None = None
         self.task: asyncio.Task[None] | None = None
         self.db_logic = db_logic
         self.monitor = monitor if monitor else DisabledMonitor()
@@ -89,6 +96,7 @@ class GuildStateController:
         )
 
     async def stop(self) -> None:
+        self._cancel_start()
         if not self.task or self.task.done():
             return None
         await self.queue.put(StopEvent())
@@ -124,6 +132,7 @@ class GuildStateController:
             result = _EventResult.COMPLETED
             try:
                 if isinstance(event, StopEvent):
+                    self._cancel_start()
                     logger.debug(
                         "Guild event loop received stop event",
                         extra={
@@ -152,8 +161,10 @@ class GuildStateController:
                 self.queue.task_done()
 
     async def cache_song(self, song: Song) -> None:
+        if await self.song_cache.get(song.webpage_url) is not None:
+            return
         source = await get_audio_source(song)
-        if not bool(source):
+        if source is None or source.state is SourceState.EXPIRED:
             logger.warning(
                 "Failed to cache audio for %s[%s]",
                 song.title,
@@ -173,7 +184,7 @@ class GuildStateController:
                 "guild_id": self.id,
             },
         )
-        await self.song_cache.add_key(song.webpage_url, CachedSong(source))
+        await self.song_cache.add_key(song.webpage_url, source)
 
     async def begin_song_cache(self) -> None:
         """
@@ -218,53 +229,87 @@ class GuildStateController:
             )
         await self.add_event(self.begin_song_cache)
 
-    async def _missing_source_helper(self) -> None:
-        if not self.state.active_song:
-            logger.warning(
-                "No audio source was found without an active song",
+    def _cancel_start(self) -> None:
+        # Invalidate callbacks and timers already in the event queue too.
+        self._generation += 1
+        self._start_pending = False
+        if self._wait_timer is not None:
+            self._wait_timer.cancel()
+            self._wait_timer = None
+            logger.debug(
+                "Cancelled pending audio wait",
                 extra={
-                    "event": "playback_source_missing",
+                    "event": "playback_source_wait_cancelled",
                     "guild_id": self.id,
                 },
+            )
+
+    def _schedule_start(
+        self, playback_type: _PlaybackType, delay: float = 0
+    ) -> None:
+        generation = self._generation
+        song = self.state.active_song
+        self._start_pending = True
+
+        async def resume() -> None:
+            if generation != self._generation or not self._start_pending:
+                return
+            self._start_pending = False
+            self._wait_timer = None
+            if (
+                not self.state.songs
+                or self.state.songs[0] is not song
+                or self.state.active_song is not song
+            ):
+                return
+            await self.begin_playback(playback_type)
+
+        event = Event("begin_playback", resume)
+        if delay > 0:
+            self._wait_timer = asyncio.get_running_loop().call_later(
+                delay, self.queue.put_nowait, event
             )
         else:
-            logger.warning(
-                "No audio source was found for %s",
-                self.state.active_song.title,
-                extra={
-                    "event": "playback_source_missing",
-                    "guild_id": self.id,
-                },
-            )
-        if self.state.text_channel:
-            await self.state.text_channel.send(
-                embed=self.state.songs[0].return_err_embed()
-            )
-        self.state.songs.pop(0)
+            self.queue.put_nowait(event)
+
+    def _reset_cycle(self) -> None:
+        self._cancel_start()
+        self._stale_retries = 0
+        self.state.source = None
+        self.state.song_mods.modifier_restart_pending = False
+        self.state.song_mods.start_timestamp = None
+        self.state.song_mods.position_offset_s = 0
+
+    async def _skip_failed_song(self) -> None:
+        self._reset_cycle()
+        failed = self.state.songs.pop(0)
         self.state.active_song = (
             self.state.songs[0] if self.state.songs else None
         )
         if self.state.active_song:
-            await self.add_event(self.begin_playback)
-        elif self.state.text_channel:
-            await self.state.text_channel.send(
-                embed=text_only_embed("Queue empty🐱")
-            )
-        else:
-            logger.debug(
-                "No text channel was available for the playback error",
-                extra={
-                    "event": "playback_error_text_channel_missing",
-                    "guild_id": self.id,
-                },
-            )
-        return None
+            self._schedule_start(_PlaybackType.NEW_SONG)
+        if self.state.text_channel:
+            try:
+                await self.state.text_channel.send(
+                    embed=failed.return_err_embed()
+                )
+                if not self.state.active_song:
+                    await self.state.text_channel.send(
+                        embed=text_only_embed("Queue empty🐱")
+                    )
+            except Exception:
+                logger.exception(
+                    "Failed to notify channel about skipped song",
+                    extra={
+                        "event": "playback_notification_failed",
+                        "guild_id": self.id,
+                    },
+                )
 
-    # TODO: DOCSTRING
     async def begin_playback(
         self, playback_type: _PlaybackType = _PlaybackType.NEW_SONG
     ) -> None:
-        if not self.state.vc:
+        if not self.state.vc or not self.state.vc.is_connected():
             self.monitor.observe_playback(
                 playback_type,
                 _PlaybackResult.VOICE_CLIENT_MISSING,
@@ -278,9 +323,12 @@ class GuildStateController:
                 },
             )
             return None
-        self.state.active_song = (
-            self.state.songs[0] if self.state.songs else None
-        )
+        head = self.state.songs[0] if self.state.songs else None
+        if head is not self.state.active_song:
+            self._reset_cycle()
+            self.state.active_song = head
+        if self._start_pending or self.state.source is not None:
+            return
         if not self.state.active_song:
             self.monitor.observe_playback(
                 playback_type,
@@ -298,10 +346,10 @@ class GuildStateController:
         if self.state.vc.is_playing():
             # Debug message here too noisy, will fire on skip/queue events, etc.
             return None
+        generation = self._generation
         await self.song_cache.clear_expired_songs()
         source = await self.song_cache.get(self.state.active_song.webpage_url)
-        if not bool(source):
-            # Cache check branch
+        if source is None:
             logger.debug(
                 "Audio cache miss; resolving source",
                 extra={
@@ -311,36 +359,85 @@ class GuildStateController:
                 },
             )
             source = await get_audio_source(self.state.active_song)
-            if bool(source):
+            if source is not None and source.state is not SourceState.EXPIRED:
                 await self.song_cache.add_key(
-                    self.state.active_song.webpage_url, CachedSong(source)
+                    self.state.active_song.webpage_url, source
                 )
-        if not bool(source):
+        if generation != self._generation or not self.state.vc:
+            return
+        # A source that expires before it can be used must not stall the queue.
+        if (
+            source is None
+            or source.state is SourceState.EXPIRED
+            or source.available_at >= source.expiry
+        ):
+            await self.song_cache.delete_key(self.state.active_song.webpage_url)
+            logger.warning(
+                "No usable audio source",
+                extra={
+                    "event": "playback_source_missing",
+                    "guild_id": self.id,
+                    "song_title": self.state.active_song.title,
+                },
+            )
             self.monitor.observe_playback(
                 playback_type,
                 _PlaybackResult.SOURCE_MISSING,
             )
-            await self._missing_source_helper()
-            return None
+            await self._skip_failed_song()
+            return
+        delay = source.remaining_wait
+        context = {
+            "guild_id": self.id,
+            "playback_type": playback_type.value,
+            "song_title": self.state.active_song.title,
+            "wait_seconds": delay,
+            "retry_count": self._stale_retries,
+        }
+        if delay > 0:
+            self.monitor.observe_playback(
+                playback_type, _PlaybackResult.SOURCE_WAITING
+            )
+            logger.info(
+                "Waiting for audio availability",
+                extra={
+                    **context,
+                    "event": "playback_source_waiting",
+                },
+            )
+            self._schedule_start(playback_type, delay)
+            return
+        logger.debug(
+            "Audio source available",
+            extra={
+                **context,
+                "event": "playback_source_available",
+            },
+        )
         stderr_buff = io.BytesIO()
         built_source = await asyncio.to_thread(
             build_audio,
             self.state.song_mods.volume,
-            source,
+            source.source,
             stderr_buff,
             self.state.song_mods.position_offset_s,
             self.state.song_mods.combined_song_mods,
         )
+        if generation != self._generation or not self.state.vc:
+            built_source.cleanup()
+            return
         self.state.source = built_source
         self.state.song_mods.start_timestamp = time.monotonic()
         try:
             self.state.vc.play(
                 built_source,
                 after=lambda error: self.after_callback(
-                    error, stderr_buff, playback_type
+                    error, stderr_buff, playback_type, generation
                 ),
             )
         except Exception:
+            self.state.source = None
+            built_source.cleanup()
             self.monitor.observe_playback(
                 playback_type,
                 _PlaybackResult.START_ERROR,
@@ -384,17 +481,16 @@ class GuildStateController:
         error: Exception | None,
         stderr_buff: io.BytesIO,
         playback_type: _PlaybackType,
+        generation: int,
     ) -> None:
         if error:
             logger.error(
-                "Voice playback callback reported an error: %s",
-                error,
-                exc_info=(type(error), error, error.__traceback__),
+                "Voice playback callback reported %s",
+                type(error).__name__,
                 extra={
                     "event": "playback_callback_failed",
                     "guild_id": self.id,
                     "playback_type": playback_type.name,
-                    "exception": str(error),
                 },
             )
         ffmpeg_error = stderr_buff.getvalue().decode("utf-8", errors="ignore")
@@ -404,6 +500,7 @@ class GuildStateController:
                 ffmpeg_error,
                 playback_type,
                 error is not None,
+                generation,
             ),
             self.bot.loop,
         )
@@ -414,17 +511,12 @@ class GuildStateController:
         ffmpeg_error: str,
         playback_type: _PlaybackType = _PlaybackType.NEW_SONG,
         callback_failed: bool = False,
+        generation: int | None = None,
     ) -> None:
-        if ffmpeg_error:
-            logger.debug(
-                "FFmpeg playback diagnostics: %s",
-                ffmpeg_error,
-                extra={
-                    "event": "ffmpeg_playback_diagnostics",
-                    "guild_id": self.id,
-                    "playback_type": playback_type.name,
-                },
-            )
+        if generation is not None and generation != self._generation:
+            return
+        self._cancel_start()
+        self.state.source = None
         if "403 Forbidden" in ffmpeg_error:
             self.monitor.observe_playback(
                 playback_type,
@@ -437,10 +529,7 @@ class GuildStateController:
                 playback_type,
                 _PlaybackResult.MODIFIER_RESTART_REQUESTED,
             )
-            await self.add_event(
-                self.begin_playback,
-                playback_type=_PlaybackType.MODIFIED_RESTART,
-            )
+            self._schedule_start(_PlaybackType.MODIFIED_RESTART)
             return None
         self.monitor.observe_playback(
             playback_type,
@@ -450,6 +539,7 @@ class GuildStateController:
                 else _PlaybackResult.ENDED
             ),
         )
+        self._stale_retries = 0
         self.state.song_mods.start_timestamp = None
         self.state.song_mods.position_offset_s = 0
         if self.state.song_mods.song_loop_all:
@@ -486,7 +576,7 @@ class GuildStateController:
             )
             return None
         else:
-            await self.add_event(self.begin_playback)
+            self._schedule_start(_PlaybackType.NEW_SONG)
             return None
 
     async def recover_stale_audio_source(
@@ -508,6 +598,36 @@ class GuildStateController:
             or self.state.song_mods.modifier_restart_pending
         )
         await self.song_cache.delete_key(active_song.webpage_url)
+        context = {
+            "guild_id": self.id,
+            "song_title": active_song.title,
+            "playback_type": failed_playback_type.value,
+            "max_retries": MAX_STALE_SOURCE_RETRIES,
+            "status_code": 403,
+        }
+        if self._stale_retries >= MAX_STALE_SOURCE_RETRIES:
+            self.monitor.observe_playback(
+                failed_playback_type, _PlaybackResult.STALE_RETRY_EXHAUSTED
+            )
+            logger.error(
+                "Skipping song after repeated HTTP 403 responses",
+                extra={
+                    **context,
+                    "event": "playback_stale_source_retry_exhausted",
+                    "retry_count": self._stale_retries,
+                },
+            )
+            await self._skip_failed_song()
+            return
+        self._stale_retries += 1
+        logger.warning(
+            "Retrying playback after HTTP 403",
+            extra={
+                **context,
+                "event": "playback_stale_source_retry",
+                "retry_count": self._stale_retries,
+            },
+        )
         if not preserve_modifier_position:
             self.state.song_mods.start_timestamp = None
             self.state.song_mods.position_offset_s = 0
@@ -519,7 +639,7 @@ class GuildStateController:
             if preserve_modifier_position
             else _PlaybackType.STALE_RESTART
         )
-        await self.add_event(self.begin_playback, playback_type=playback_type)
+        self._schedule_start(playback_type)
         return None
 
     async def skip(self, interaction: Interaction) -> None:
@@ -542,17 +662,21 @@ class GuildStateController:
                     "guild_id": self.id,
                 },
             )
+        # Advance here even when waiting and no voice callback can fire.
+        # The generation check ignores a late callback from the stopped player.
+        if self.state.active_song:
+            await self.finished_playback("")
         await self.add_event(self.begin_song_cache)
         return None
 
     async def stop_playback(self, interaction: Interaction) -> None:
+        self._reset_cycle()
         self.state.song_mods.reset_all_values()
         if self.state.vc:
             if self.state.vc.is_playing():
                 self.state.vc.stop()
             await self.state.vc.disconnect()
         self.state.vc = None
-        self.state.source = None
         self.state.songs = []
         self.state.text_channel = None
         self.state.active_song = None
@@ -627,7 +751,7 @@ class GuildStateController:
         await reply(interaction, embed=text_only_embed(embed_text))
 
     def _request_modifier_restart(self) -> None:
-        if self.state.song_mods.modifier_restart_pending:
+        if self._start_pending or self.state.song_mods.modifier_restart_pending:
             return None
         if not self.state.vc or not self.state.active_song:
             logger.warning(

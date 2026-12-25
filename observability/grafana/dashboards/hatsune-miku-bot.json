@@ -688,7 +688,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "round(sum(increase(hatsune_miku_bot_playback_events_total{result=~\"active_song_missing|callback_error|source_missing|start_error|voice_client_missing\"}[$__range]))) or vector(0)",
+          "expr": "round(sum(increase(hatsune_miku_bot_playback_events_total{result=~\"active_song_missing|callback_error|source_missing|stale_retry_exhausted|start_error|voice_client_missing\"}[$__range]))) or vector(0)",
           "instant": true,
           "legendFormat": "failures",
           "range": false,

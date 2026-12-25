@@ -831,14 +831,19 @@ class YtDlpResolverTests(unittest.TestCase):
             "1",
         )
         ydl = MagicMock()
-        ydl.extract_info.return_value = {"url": "https://audio.test/stream"}
+        ydl.extract_info.return_value = {
+            "url": "https://audio.test/stream",
+            "available_at": 2000000000,
+        }
 
         with patch.object(
             resolver, "YoutubeDL", return_value=ydl_context(ydl)
         ) as ydl_class:
             result = resolver._get_audio_source_impl(song)
 
-        self.assertEqual(result, "https://audio.test/stream")
+        assert result is not None
+        self.assertEqual(result.source, "https://audio.test/stream")
+        self.assertEqual(result.available_at, 2000000000)
         ydl_class.assert_called_once_with(resolver.YOUTUBE_AUDIO_PARAMS)
         ydl.extract_info.assert_called_once_with(
             url="https://youtube.com/watch?v=1", download=False
@@ -853,14 +858,19 @@ class YtDlpResolverTests(unittest.TestCase):
             "1",
         )
         ydl = MagicMock()
-        ydl.extract_info.return_value = {"url": "https://audio.test/stream"}
+        ydl.extract_info.return_value = {
+            "url": "https://audio.test/stream",
+            "available_at": 2000000000,
+        }
 
         with patch.object(
             resolver, "YoutubeDL", return_value=ydl_context(ydl)
         ) as ydl_class:
             result = resolver._get_audio_source_impl(song)
 
-        self.assertEqual(result, "https://audio.test/stream")
+        assert result is not None
+        self.assertEqual(result.source, "https://audio.test/stream")
+        self.assertEqual(result.available_at, 2000000000)
         ydl_class.assert_called_once_with(resolver.SOUNDCLOUD_AUDIO_PARAMS)
 
     def test_spotify_source_sanitizes_title_before_search(self) -> None:
@@ -880,7 +890,8 @@ class YtDlpResolverTests(unittest.TestCase):
         }
         audio_ydl = MagicMock()
         audio_ydl.extract_info.return_value = {
-            "url": "https://audio.test/stream"
+            "url": "https://audio.test/stream",
+            "available_at": 2000000000,
         }
 
         with patch.object(
@@ -890,7 +901,9 @@ class YtDlpResolverTests(unittest.TestCase):
         ) as ydl_class:
             result = resolver._get_spotify_source_impl(query)
 
-        self.assertEqual(result, "https://audio.test/stream")
+        assert result is not None
+        self.assertEqual(result.source, "https://audio.test/stream")
+        self.assertEqual(result.available_at, 2000000000)
         self.assertEqual(
             ydl_class.call_args_list,
             [

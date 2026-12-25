@@ -1,9 +1,17 @@
 import asyncio
 import logging
+import math
 import time
+from enum import StrEnum
 from urllib.parse import parse_qs, urlsplit
 
 logger = logging.getLogger(__name__)
+
+
+class SourceState(StrEnum):
+    WAITING = "waiting"
+    AVAILABLE = "available"
+    EXPIRED = "expired"
 
 
 class SongCache:
@@ -11,12 +19,12 @@ class SongCache:
         self.cache: dict[str, CachedSong] = {}
         self._lock = asyncio.Lock()
 
-    async def get(self, cache_key: str | None) -> str | None:
+    async def get(self, cache_key: str | None) -> CachedSong | None:
         if cache_key is None:
             return None
         async with self._lock:
             cached_song = self.cache.get(cache_key)
-            if cached_song and cached_song.expiry < time.time():
+            if cached_song and cached_song.state is SourceState.EXPIRED:
                 logger.debug(
                     "Song cache entry expired; deleting it",
                     extra={
@@ -35,7 +43,7 @@ class SongCache:
                         "cache_key": cache_key,
                     },
                 )
-                return cached_song.source
+                return cached_song
             else:
                 logger.debug(
                     "Song cache miss for %s",
@@ -82,20 +90,47 @@ class SongCache:
         async with self._lock:
             return len(self.cache)
 
-    async def clear_expired_songs(self) -> str | None:
+    async def clear_expired_songs(self) -> None:
         async with self._lock:
             for k, v in self.cache.copy().items():
-                if v.expiry < time.time():
+                if v.state is SourceState.EXPIRED:
                     del self.cache[k]
 
 
 class CachedSong:
-    def __init__(self, source: str) -> None:
+    def __init__(self, source: str, available_at: float = 0.0) -> None:
         self.source = source
-        """
-        Source taken from yt dlp direct link to stream from
-        """
+        self.available_at = available_at
         self.expiry = self.get_expiry()
+
+    @classmethod
+    def from_format(
+        cls, url: object, available_at: object
+    ) -> CachedSong | None:
+        if not isinstance(url, str) or not url:
+            return None
+        try:
+            timestamp = (
+                float(available_at)
+                if isinstance(available_at, (int, float, str))
+                else 0.0
+            )
+        except ValueError, OverflowError:
+            timestamp = 0.0
+        return cls(url, timestamp if math.isfinite(timestamp) else 0.0)
+
+    @property
+    def remaining_wait(self) -> float:
+        return max(0.0, self.available_at - time.time())
+
+    @property
+    def state(self) -> SourceState:
+        now = time.time()
+        if now >= self.expiry:
+            return SourceState.EXPIRED
+        if now < self.available_at:
+            return SourceState.WAITING
+        return SourceState.AVAILABLE
 
     def get_expiry(self) -> float:
         _DEFAULT_CACHE_LIFETIME_SECONDS = time.time() + 1800

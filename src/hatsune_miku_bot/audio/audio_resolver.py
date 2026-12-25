@@ -21,6 +21,7 @@ from yt_dlp import YoutubeDL
 from yt_dlp.networking.impersonate import ImpersonateTarget
 from yt_dlp.utils import DownloadError, PagedList
 
+from hatsune_miku_bot.audio.song_cache import CachedSong
 from hatsune_miku_bot.audio.song_playlist_classes import Playlist, Song
 from hatsune_miku_bot.bot_config.paths import PROJECT_ROOT
 from hatsune_miku_bot.logging.logging_setup import YTDLPLogger
@@ -740,7 +741,7 @@ def rank_spotify_search_results(songs: list[Song], query: Song) -> Song:
     return max(matches, key=lambda song: song[1])[0]
 
 
-def _get_spotify_source_impl(query: Song) -> str | None:
+def _get_spotify_source_impl(query: Song) -> CachedSong | None:
     with YoutubeDL(SPOTIFY_SEARCH_PARAMS) as ydl:
         safe_title = PATTERN.sub("- ", query.title)
         safe_title = P2.sub(" | ", safe_title)
@@ -812,10 +813,12 @@ def _get_spotify_source_impl(query: Song) -> str | None:
                     "resolved_title": end_song.title,
                 },
             )
-            return resolved.get("url")
+            return CachedSong.from_format(
+                resolved.get("url"), resolved.get("available_at")
+            )
 
 
-def _get_audio_source_impl(query: Song) -> str | None:
+def _get_audio_source_impl(query: Song) -> CachedSong | None:
     try:
         webpage_url = query.webpage_url
         if not bool(webpage_url):
@@ -853,7 +856,9 @@ def _get_audio_source_impl(query: Song) -> str | None:
                     "source_url": query.webpage_url,
                 },
             )
-            return result.get("url")
+            return CachedSong.from_format(
+                result.get("url"), result.get("available_at")
+            )
     except DownloadError as e:
         logger.error(
             "Audio source download failed: %s",
@@ -878,7 +883,7 @@ def _get_audio_source_impl(query: Song) -> str | None:
         return None
 
 
-async def get_audio_source(query: Song) -> str | None:
+async def get_audio_source(query: Song) -> CachedSong | None:
     return await asyncio.to_thread(_get_audio_source_impl, query)
 
 

@@ -4,7 +4,7 @@ import asyncio
 import io
 import unittest
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, override
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
 import aiosqlite
@@ -17,7 +17,7 @@ from hatsune_miku_bot.audio.guild_state_controller import (
     GuildStateController,
     SongMods,
 )
-from hatsune_miku_bot.audio.song_cache import CachedSong
+from hatsune_miku_bot.audio.song_cache import CachedSong, SourceState
 from hatsune_miku_bot.audio.song_playlist_classes import Playlist, Song
 from hatsune_miku_bot.db_logging.db_main import (
     PlaylistSongRemovalResult,
@@ -452,7 +452,7 @@ class CacheAndQueueTests(unittest.IsolatedAsyncioTestCase):
             )
             await controller.song_cache.add_key("song", cached_song)
             self.assertEqual(
-                await controller.song_cache.get("song"), cached_song.source
+                await controller.song_cache.get("song"), cached_song
             )
 
         with patch.object(
@@ -482,7 +482,7 @@ class CacheAndQueueTests(unittest.IsolatedAsyncioTestCase):
             module_proxy(song_cache_module.time, time=Mock(return_value=2799)),
         ):
             self.assertEqual(
-                await controller.song_cache.get("song"), cached_song.source
+                await controller.song_cache.get("song"), cached_song
             )
         with patch.object(
             song_cache_module,
@@ -499,13 +499,15 @@ class CacheAndQueueTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(
             controller_module,
             "get_audio_source",
-            new=AsyncMock(side_effect=["https://audio.test/good", None]),
+            new=AsyncMock(
+                side_effect=[CachedSong("https://audio.test/good"), None]
+            ),
         ):
             await controller.cache_song(good)
             await controller.cache_song(bad)
 
         self.assertEqual(
-            await controller.song_cache.get(good.webpage_url),
+            as_any(await controller.song_cache.get(good.webpage_url)).source,
             "https://audio.test/good",
         )
         self.assertIsNone(await controller.song_cache.get(bad.webpage_url))
@@ -603,6 +605,7 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
         built_source = SimpleNamespace(volume=1.0)
         channel = FakeTextChannel()
         vc = SimpleNamespace(
+            is_connected=Mock(return_value=True),
             is_playing=Mock(return_value=False),
             play=Mock(),
         )
@@ -649,10 +652,14 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
     async def test_begin_playback_resolves_cache_miss(self) -> None:
         controller = make_controller()
         song = make_song("Fresh", "https://song.test/fresh")
-        vc = SimpleNamespace(is_playing=Mock(return_value=False), play=Mock())
+        vc = SimpleNamespace(
+            is_connected=Mock(return_value=True),
+            is_playing=Mock(return_value=False),
+            play=Mock(),
+        )
         controller.state.songs = [song]
         controller.state.vc = as_any(vc)
-        source = "https://googlevideo.test/fresh"
+        source = CachedSong("https://googlevideo.test/fresh")
 
         with (
             patch.object(
@@ -686,6 +693,7 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
         song = make_song("Cached", "https://song.test/cached")
         channel = FakeTextChannel()
         vc = SimpleNamespace(
+            is_connected=Mock(return_value=True),
             is_playing=Mock(return_value=False),
             play=Mock(),
         )
@@ -701,7 +709,9 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 controller_module,
                 "get_audio_source",
-                new=AsyncMock(return_value="https://audio.test/fresh"),
+                new=AsyncMock(
+                    return_value=CachedSong("https://audio.test/fresh")
+                ),
             ),
             patch.object(
                 controller_module,
@@ -728,7 +738,7 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
             controller.db_logic
         ).insert_song_playback.assert_awaited_once_with(song, controller.id)
         self.assertEqual(
-            await controller.song_cache.get(song.webpage_url),
+            as_any(await controller.song_cache.get(song.webpage_url)).source,
             "https://audio.test/fresh",
         )
         self.assertEqual(controller.queue.qsize(), 0)
@@ -767,6 +777,7 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
             built_source = SimpleNamespace(volume=1.0)
             channel = FakeTextChannel()
             vc = SimpleNamespace(
+                is_connected=Mock(return_value=True),
                 is_playing=Mock(return_value=False),
                 play=Mock(),
             )
@@ -778,7 +789,8 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
                 CachedSong(stale_media_url),
             )
             self.assertEqual(
-                await controller.song_cache.get(webpage_url), stale_media_url
+                as_any(await controller.song_cache.get(webpage_url)).source,
+                stale_media_url,
             )
 
             with patch.object(
@@ -813,7 +825,8 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
             [stale_media_url, fresh_media_url],
         )
         self.assertEqual(
-            await controller.song_cache.get(webpage_url), fresh_media_url
+            as_any(await controller.song_cache.get(webpage_url)).source,
+            fresh_media_url,
         )
         self.assertEqual(vc.play.call_count, 2)
         channel.send.assert_awaited_once()
@@ -825,7 +838,10 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
         channel = FakeTextChannel()
         controller.state.songs = [broken, next_song]
         controller.state.vc = as_any(
-            SimpleNamespace(is_playing=Mock(return_value=False))
+            SimpleNamespace(
+                is_connected=Mock(return_value=True),
+                is_playing=Mock(return_value=False),
+            )
         )
         controller.state.text_channel = as_any(channel)
 
@@ -919,7 +935,9 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
                     await controller.song_cache.get(first.webpage_url)
                 )
                 self.assertEqual(
-                    await controller.song_cache.get(second.webpage_url),
+                    as_any(
+                        await controller.song_cache.get(second.webpage_url)
+                    ).source,
                     "https://audio.test/second",
                 )
                 self.assertEqual(await controller.song_cache.get_size(), 1)
@@ -951,7 +969,8 @@ class QueueMutationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(controller.state.song_mods.song_loop)
         vc.stop.assert_called_once_with()
         reply_mock.assert_awaited_once()
-        self.assertEqual(controller.queue.qsize(), 1)
+        self.assertIs(controller.state.active_song, second)
+        self.assertEqual(controller.queue.qsize(), 2)
 
     async def test_stop_playback_resets_visible_state_and_keeps_cache(
         self,
@@ -985,7 +1004,8 @@ class QueueMutationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(controller.state.vc)
         self.assertIsNone(controller.state.source)
         self.assertEqual(
-            await controller.song_cache.get(song.webpage_url), "cached"
+            as_any(await controller.song_cache.get(song.webpage_url)).source,
+            "cached",
         )
         self.assertEqual(await controller.song_cache.get_size(), 1)
         self.assertEqual(controller.state.song_mods.volume, 1.0)
@@ -1171,7 +1191,10 @@ class SongModificationTests(unittest.IsolatedAsyncioTestCase):
         song = make_song("First", "https://song.test/1")
         built_source = SimpleNamespace(volume=1.0)
         vc = SimpleNamespace(
-            stop=Mock(), is_playing=Mock(return_value=False), play=Mock()
+            stop=Mock(),
+            is_connected=Mock(return_value=True),
+            is_playing=Mock(return_value=False),
+            play=Mock(),
         )
         controller.state.songs = [song]
         controller.state.active_song = song
@@ -1223,7 +1246,10 @@ class SongModificationTests(unittest.IsolatedAsyncioTestCase):
         channel = FakeTextChannel()
         built_source = SimpleNamespace(volume=1.0)
         vc = SimpleNamespace(
-            stop=Mock(), is_playing=Mock(return_value=False), play=Mock()
+            stop=Mock(),
+            is_connected=Mock(return_value=True),
+            is_playing=Mock(return_value=False),
+            play=Mock(),
         )
         controller.state.songs = [first, second]
         controller.state.active_song = first
@@ -1247,7 +1273,9 @@ class SongModificationTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 controller_module,
                 "get_audio_source",
-                new=AsyncMock(return_value="https://audio.test/fresh"),
+                new=AsyncMock(
+                    return_value=CachedSong("https://audio.test/fresh")
+                ),
             ) as get_audio_source,
             patch.object(
                 controller_module,
@@ -1273,7 +1301,9 @@ class SongModificationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(controller.state.songs, [first, second])
             self.assertEqual(controller.state.song_mods.position_offset_s, 10.0)
             self.assertEqual(
-                await controller.song_cache.get(first.webpage_url),
+                as_any(
+                    await controller.song_cache.get(first.webpage_url)
+                ).source,
                 "https://audio.test/stale",
             )
             get_audio_source.assert_not_awaited()
@@ -1299,7 +1329,7 @@ class SongModificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(controller.state.songs, [first, second])
         self.assertEqual(controller.state.songs.count(first), 1)
         self.assertEqual(
-            await controller.song_cache.get(first.webpage_url),
+            as_any(await controller.song_cache.get(first.webpage_url)).source,
             "https://audio.test/fresh",
         )
         self.assertFalse(controller.state.song_mods.modifier_restart_pending)
@@ -1309,3 +1339,252 @@ class SongModificationTests(unittest.IsolatedAsyncioTestCase):
         vc.stop.assert_called_once_with()
         self.assertEqual(vc.play.call_count, 2)
         self.assertEqual(controller.queue.qsize(), 0)
+
+
+class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
+    @override
+    def setUp(self) -> None:
+        self.clock = Mock(return_value=1000.0)
+        self.enterContext(
+            patch.object(
+                song_cache_module,
+                "time",
+                module_proxy(song_cache_module.time, time=self.clock),
+            )
+        )
+        self.build = self.enterContext(
+            patch.object(controller_module, "build_audio")
+        )
+        self.resolve = self.enterContext(
+            patch.object(controller_module, "get_audio_source", new=AsyncMock())
+        )
+        self.enterContext(
+            patch.object(controller_module, "reply", new=AsyncMock())
+        )
+        self.song = make_song("First", "https://song.test/1")
+        self.next_song = make_song("Next", "https://song.test/2")
+        self.source = CachedSong("https://audio.test/1", 1005.5)
+        self.resolve.return_value = self.source
+
+    def controller(self) -> GuildStateController:
+        controller = make_controller()
+        vc = Mock()
+        vc.is_playing.return_value = False
+        vc.is_connected.return_value = True
+        controller.state.vc = vc
+        controller.state.text_channel = as_any(FakeTextChannel())
+        controller.state.songs = [self.song, self.next_song]
+        controller.monitor = Mock()
+        return controller
+
+    async def run_event(self, controller: GuildStateController) -> None:
+        event = await asyncio.wait_for(controller.queue.get(), timeout=1)
+        assert isinstance(event, Event)
+        await event.func_to_execute()
+        controller.queue.task_done()
+
+    def test_source_states_and_invalid_times(self) -> None:
+        self.assertEqual(self.source.state, SourceState.WAITING)
+        self.assertEqual(self.source.remaining_wait, 5.5)
+        for value in (None, "invalid", "inf", float("nan"), -1, 999):
+            source = CachedSong.from_format("https://audio.test/1", value)
+            assert source is not None
+            self.assertEqual(source.state, SourceState.AVAILABLE)
+            self.assertEqual(source.remaining_wait, 0)
+        self.assertIsNone(CachedSong.from_format(None, 1001))
+        self.clock.return_value = 1005.5
+        self.assertEqual(self.source.state, SourceState.AVAILABLE)
+        self.clock.return_value = self.source.expiry
+        self.assertEqual(self.source.state, SourceState.EXPIRED)
+
+    async def test_wait_rechecks_time_without_duplicate_resolution(
+        self,
+    ) -> None:
+        controller = self.controller()
+        await controller.cache_song(self.song)
+        loop = asyncio.get_running_loop()
+        with patch.object(loop, "call_later") as timer:
+            await controller.begin_playback()
+            await controller.begin_playback()
+            await controller.cache_song(self.song)
+            timer.assert_called_once()
+            delay, enqueue, event = timer.call_args.args
+            self.assertEqual(delay, 5.5)
+            enqueue(event)
+        self.build.assert_not_called()
+        self.assertIs(
+            await controller.song_cache.get(self.song.webpage_url), self.source
+        )
+        self.clock.return_value = 1005.5
+        await self.run_event(controller)
+        await controller.begin_playback()
+        self.resolve.assert_awaited_once_with(self.song)
+        self.build.assert_called_once()
+        self.assertEqual(self.build.call_args.args[1], self.source.source)
+        as_any(controller.state.vc).play.assert_called_once()
+        as_any(controller.monitor).observe_playback.assert_any_call(
+            "new_song", "source_waiting"
+        )
+
+    async def test_expired_while_waiting_resolves_again(self) -> None:
+        controller = self.controller()
+        await controller.song_cache.add_key(self.song.webpage_url, self.source)
+        with patch.object(asyncio.get_running_loop(), "call_later") as timer:
+            await controller.begin_playback()
+        self.clock.return_value = self.source.expiry
+        self.resolve.return_value = CachedSong("fresh")
+        _, enqueue, event = timer.call_args.args
+        enqueue(event)
+        await self.run_event(controller)
+        self.resolve.assert_awaited_once()
+        self.assertEqual(self.build.call_args.args[1], "fresh")
+
+    async def test_skip_invalidates_queued_timer_and_advances_once(
+        self,
+    ) -> None:
+        controller = self.controller()
+        with patch.object(asyncio.get_running_loop(), "call_later") as timer:
+            await controller.begin_playback()
+        _, enqueue, event = timer.call_args.args
+        enqueue(event)
+        await controller.skip(as_any(object()))
+        timer.return_value.cancel.assert_called_once()
+        self.clock.return_value = 1006
+        await self.run_event(controller)
+        self.build.assert_not_called()
+        self.assertIs(controller.state.active_song, self.next_song)
+        await self.run_event(controller)
+        self.resolve.assert_awaited_with(self.next_song)
+        self.build.assert_called_once()
+
+    async def test_stop_and_shutdown_cancel_only_their_own_wait(self) -> None:
+        first, second = self.controller(), self.controller()
+        as_any(first.state.vc).disconnect = AsyncMock()
+        await first.begin_playback()
+        await second.begin_playback()
+        first_timer = first._wait_timer
+        second_timer = second._wait_timer
+        assert first_timer is not None and second_timer is not None
+        await first.stop_playback(as_any(object()))
+        self.assertTrue(first_timer.cancelled())
+        self.assertFalse(second_timer.cancelled())
+        await second.stop()
+        self.assertTrue(second_timer.cancelled())
+        self.build.assert_not_called()
+
+    async def test_five_retries_then_advance_even_if_notification_fails(
+        self,
+    ) -> None:
+        for mode in ("song_loop", "song_loop_all"):
+            with self.subTest(mode=mode):
+                controller = self.controller()
+                setattr(controller.state.song_mods, mode, True)
+                controller.state.songs = [self.song, self.song]
+                self.resolve.return_value = CachedSong("signed-secret")
+                await controller.begin_playback()
+                vc = as_any(controller.state.vc)
+                send = as_any(controller.state.text_channel).send
+                send.side_effect = RuntimeError("channel unavailable")
+                with self.assertLogs(
+                    controller_module.logger, level="WARNING"
+                ) as logs:
+                    for attempt in range(6):
+                        self.assertEqual(vc.play.call_count, attempt + 1)
+                        self.build.call_args.args[2].write(
+                            b"403 Forbidden signed-secret"
+                        )
+                        vc.play.call_args.kwargs["after"](None)
+                        await self.run_event(controller)
+                        if attempt < 5:
+                            self.assertEqual(len(controller.state.songs), 2)
+                            await self.run_event(controller)
+                self.assertNotIn("signed-secret", str(logs.output))
+                self.assertEqual(
+                    [
+                        vars(r)["retry_count"]
+                        for r in logs.records
+                        if r.levelname == "WARNING"
+                    ],
+                    [1, 2, 3, 4, 5],
+                )
+                self.assertEqual(controller.state.songs, [self.song])
+                self.assertIsNone(
+                    await controller.song_cache.get(self.song.webpage_url)
+                )
+                as_any(controller.monitor).observe_playback.assert_any_call(
+                    "stale_restart", "stale_retry_exhausted"
+                )
+                self.assertEqual(send.await_count, 2)
+                as_any(
+                    controller.db_logic
+                ).insert_song_playback.assert_awaited_once()
+                send.side_effect = None
+                await self.run_event(controller)
+                await controller.finished_playback("403 Forbidden")
+                await self.run_event(controller)
+                self.assertEqual(vc.play.call_count, 8)
+                self.assertEqual(controller.state.songs, [self.song])
+
+    async def test_replacement_wait_preserves_playback_type_and_budget(
+        self,
+    ) -> None:
+        controller = self.controller()
+        await controller.song_cache.add_key(
+            self.song.webpage_url, CachedSong("first")
+        )
+        await controller.begin_playback()
+        await controller.finished_playback("403 Forbidden")
+        with patch.object(asyncio.get_running_loop(), "call_later") as timer:
+            event = controller.queue.get_nowait()
+            assert isinstance(event, Event)
+            await event.func_to_execute()
+            controller.queue.task_done()
+        self.build.assert_called_once()
+        self.clock.return_value = 1006
+        _, enqueue, event = timer.call_args.args
+        enqueue(event)
+        await self.run_event(controller)
+        self.assertEqual(controller._stale_retries, 1)
+        as_any(controller.db_logic).insert_song_playback.assert_awaited_once()
+        as_any(controller.state.text_channel).send.assert_awaited_once()
+        await controller.finished_playback("")
+        self.assertEqual(controller._stale_retries, 0)
+        self.assertIs(controller.state.active_song, self.next_song)
+
+    async def test_late_403_callback_cannot_restart_skipped_song(self) -> None:
+        controller = self.controller()
+        self.resolve.return_value = CachedSong("ready")
+        await controller.begin_playback()
+        after = as_any(controller.state.vc).play.call_args.kwargs["after"]
+        self.build.call_args.args[2].write(b"403 Forbidden")
+        await controller.skip(as_any(object()))
+        after(None)
+        await self.run_event(controller)  # start next track
+        await self.run_event(controller)  # schedule cache
+        await self.run_event(controller)  # stale callback
+        self.assertTrue(controller.queue.empty())
+        self.assertIs(controller.state.active_song, self.next_song)
+        self.assertEqual(controller._stale_retries, 0)
+        self.assertEqual(self.build.call_count, 2)
+
+    async def test_timer_rechecks_availability_and_voice_connection(
+        self,
+    ) -> None:
+        controller = self.controller()
+        with patch.object(asyncio.get_running_loop(), "call_later") as timer:
+            await controller.begin_playback()
+            _, enqueue, event = timer.call_args.args
+            self.clock.return_value = 1004
+            enqueue(event)
+            queued = controller.queue.get_nowait()
+            assert isinstance(queued, Event)
+            await queued.func_to_execute()
+            controller.queue.task_done()
+            delay, enqueue, event = timer.call_args.args
+            self.assertEqual(delay, 1.5)
+        self.clock.return_value = 1006
+        as_any(controller.state.vc).is_connected.return_value = False
+        enqueue(event)
+        await self.run_event(controller)
+        self.resolve.assert_awaited_once()
+        self.build.assert_not_called()
